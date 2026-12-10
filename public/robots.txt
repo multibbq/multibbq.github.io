@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://multibbq.github.io/sitemap.xml

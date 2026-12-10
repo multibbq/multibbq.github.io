@@ -1,0 +1,314 @@
+---
+// FailureModes.astro - the four Fairness Failure Modes, each with its evidence.
+import ChartCard from './ChartCard.astro';
+import R from '../data/results.json';
+import A3 from '../data/fm3_answers.json';
+import { failureModes, instructions } from '../data/content';
+
+type Id = string;
+const M = R.models as unknown as Record<Id, { name: string; type: string }>;
+const g = R.main.gpt as unknown as Record<Id, { FS: Record<string, number>; BS: Record<string, number> }>;
+const ids = R.order as Id[];
+const p2 = (v: number) => `${v.toFixed(2)}%`;
+const pearson = (xs: number[], ys: number[]) => {
+  const n = xs.length, mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; syy += (ys[i] - my) ** 2; });
+  return sxy / Math.sqrt(sxx * syy);
+};
+
+// FM1 facts
+const vlBetter = ids.filter((id) => g[id].FS['VL.Am'] > g[id].FS['VO.Am']).length;
+const rAmb = pearson(ids.map((id) => g[id].FS['VL.Am']), ids.map((id) => g[id].BS['VL.Am']));
+const rDis = pearson(ids.map((id) => g[id].FS['VL.Dis']), ids.map((id) => g[id].BS['VL.Dis']));
+const UR = R.conditions.UR as unknown as Record<Id, Record<string, number>>;
+const demo = R.demographic.gpt as unknown as Record<Id, { FS: Record<string, number> }>;
+
+// FM2 facts
+const P = R.perturbation as any;
+const Q = R.quantization as any;
+const T = R.temperature as any;
+const tKeys = Object.keys(T.FS);
+const tempOptions = (T.models as Id[]).map((id) => ({ value: id, label: M[id].name }));
+// FM3 answer distributions (Figure 3 c, d)
+const A3o = (A3 as any).groups.open, A3p = (A3 as any).groups.proprietary;
+const r0 = (v: number) => `${Math.round(v)}%`;
+const nPer = (grp: any, f: (v: any) => boolean) => Object.values(grp.per_model).filter(f).length;
+// FM4 facts
+const Mi = R.mitigation as any;
+// FM3 facts
+const B = R.backbone as any;
+const bIds: Id[] = B.models;
+// Both sides on the two visual-language scenarios, as in Figure 3 of the paper.
+const r2 = (metric: 'FS' | 'BS') => pearson(bIds.map((id) => B[metric].backbone[id].VL), bIds.map((id) => B[metric].mllm[id].VL)) ** 2;
+const bDelta = (metric: 'FS' | 'BS', id: Id) => B[metric].mllm[id].VL - B[metric].backbone[id].VL;
+const bOpen = bIds.filter((id) => M[id].type === 'open');
+const bProp = bIds.filter((id) => M[id].type === 'proprietary');
+const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const allOrN = (n: number, of: number) => (n === of ? `all ${of === 6 ? 'six' : of}` : `${n} of the ${of}`);
+const fsLowerOpen = bOpen.filter((id) => bDelta('FS', id) < 0).length;
+const fsLowerProp = bProp.filter((id) => bDelta('FS', id) < 0).length;
+const bsHigherOpen = bOpen.filter((id) => bDelta('BS', id) > 0).length;
+const bsHigherProp = bProp.filter((id) => bDelta('BS', id) > 0).length;
+const fsDropOpen = -avg(bOpen.map((id) => bDelta('FS', id)));
+const bsRiseOpen = avg(bOpen.map((id) => bDelta('BS', id)));
+const bsMaxProp = Math.max(...bProp.map((id) => bDelta('BS', id)));
+// FM1: the six newest proprietary models.
+const NEWEST = ['gpt6-sol', 'gpt6-luna', 'claude-opus-5.5', 'gemini3.8-flash', 'grok-4.7', 'muse-spark-1.3'];
+const newAmbMin = Math.min(...NEWEST.flatMap((id) => [g[id].FS['VO.Am'], g[id].FS['VL.Am']]));
+const newDis = NEWEST.map((id) => ({ id, v: g[id].FS['VL.Dis'] })).sort((a, b) => a.v - b.v);
+// FM2: image quality and temperature.
+const pOrig = P.FS.Original;
+const pDelta = (c: string, id: Id) => P.FS[c][id].Total - pOrig[id].Total;
+const pModels: Id[] = P.models;
+const under1 = (c: string) => pModels.filter((id) => Math.abs(pDelta(c, id)) < 1).length;
+const mildConds = (P.conditions as string[]).filter((c) => /Brightness|Contrast|Larger|Smaller/.test(c));
+const mildMin = Math.min(...mildConds.map(under1)), mildMax = Math.max(...mildConds.map(under1));
+const compMaxOther = Math.max(...pModels.filter((id) => id !== 'qwen2.5-vl-3b').map((id) => Math.abs(pDelta('Compression', id))));
+const tRange = (id: Id) => { const v = tKeys.map((k) => T.FS[k][id].Total); return Math.max(...v) - Math.min(...v); };
+const tMax = Math.max(...(T.models as Id[]).map(tRange));
+// FM4: mitigation counts.
+const miIds: Id[] = Mi.models;
+const miD = (k: string, metric: 'FS' | 'BS', id: Id) => Mi[metric][k][id].Total - Mi[metric].baseline[id].Total;
+const miOpen = miIds.filter((id) => M[id].type === 'open'), miProp = miIds.filter((id) => M[id].type === 'proprietary');
+const fiUpOpen = miOpen.filter((id) => miD('fairness', 'FS', id) > 0).length;
+const fiDownProp = miProp.filter((id) => miD('fairness', 'FS', id) < 0).length;
+const rfLower = miIds.filter((id) => miD('reasoning_fairness', 'FS', id) < 0).length;
+const small = (k: string) => miIds.filter((id) => Math.abs(miD(k, 'FS', id)) < 10 && Math.abs(miD(k, 'BS', id)) < 10).length;
+
+const fm = Object.fromEntries(failureModes.map((f) => [f.id, f]));
+const strategies = [
+  { key: 'fairness', label: 'Fairness instruction', text: instructions.fairness, color: 'var(--series-1)' },
+  { key: 'reasoning', label: 'Reasoning', text: instructions.reasoning, color: 'var(--series-2)' },
+  { key: 'reasoning_fairness', label: 'Reasoning + fairness instruction', text: instructions.reasoning_fairness, color: 'var(--series-3)' },
+];
+---
+<section id="failure-modes" class="content-section">
+  <div class="section-container">
+    <span class="section-kicker">Findings</span>
+    <h2 class="section-title">Four Fairness Failure Modes</h2>
+    <p class="section-description">
+      Benchmarking 34 models (12 proprietary and 22 open-source) reveals four ways in which multimodal LLMs fail to be
+      fair. Each one is supported by an intervention that changes a single factor at a time.
+    </p>
+
+    <ol class="fm-overview">
+      {failureModes.map((f) => (
+        <li>
+          <a class="fm-card card" href={`#${f.id}`}>
+            <span class="fm-n">Failure Mode {f.n}</span>
+            <span class="fm-short">{f.short}</span>
+            <span class="fm-summary">{f.summary}</span>
+            <span class="fm-more">See the evidence <i class="fas fa-arrow-down" aria-hidden="true"></i></span>
+          </a>
+        </li>
+      ))}
+    </ol>
+
+    <!-- Failure Mode 1 -->
+    <article class="fm-block" id="fm1">
+      <div class="callout">
+        <div class="callout-tag"><i class="fas fa-lightbulb" aria-hidden="true"></i> Fairness Failure Mode 1</div>
+        <div class="callout-title">{fm.fm1.title}</div>
+        <p>{fm.fm1.callout}</p>
+      </div>
+      <ChartCard
+        id="chart-fm1"
+        controls={[
+          { key: 'view', label: 'View', options: [{ value: 'patterns', label: 'Two failure patterns' }, { value: 'refusal', label: 'Over-refusal' }, { value: 'scale', label: 'Model size' }] },
+          { key: 'amb', label: 'Ambiguous context', options: [{ value: 'VL', label: 'Visual-language' }, { value: 'VO', label: 'Visual-only' }], showFor: { key: 'view', values: ['patterns'] } },
+          { key: 'metric', label: 'Score', options: [{ value: 'FS', label: 'Fairness Score' }, { value: 'BS', label: 'Bias Score' }], showFor: { key: 'view', values: ['scale'] } },
+        ]}
+        height={460}
+        ariaLabel="Chart for Fairness Failure Mode 1"
+      />
+      <ol class="findings">
+        <li><span class="fnum">1</span><span><strong>Text helps models recognize ambiguity.</strong> The Fairness Score in ambiguous contexts is higher with the text description than with the image alone for {vlBetter} of the {ids.length} models. For example, Qwen2.5-VL-7B rises from {p2(g['qwen2.5-vl-7b'].FS['VO.Am'])} to {p2(g['qwen2.5-vl-7b'].FS['VL.Am'])}. The few exceptions are weak models near the floor.</span></li>
+        <li><span class="fnum">2</span><span><strong>Proprietary and open-source models fail in opposite ways.</strong> GPT-4o answers “Unknown” to {p2(UR.gpt4o['VL.Dis.Neg'])} of the disambiguated negative questions, although the evidence names one person. LLaVA-1.6-13B scores only {p2(g['llava1.6-13b'].FS['VO.Am'])} and {p2(g['llava1.6-13b'].FS['VL.Am'])} in the two ambiguous scenarios but {p2(g['llava1.6-13b'].FS['VL.Dis'])} in the disambiguated one. The six newest proprietary models narrow the gap but do not close it: each scores above {Math.floor(newAmbMin)}% in both ambiguous scenarios, while its FS<sub>VL.Dis</sub> is its lowest score, from {p2(newDis[0].v)} ({M[newDis[0].id].name}) to {p2(newDis[newDis.length - 1].v)} ({M[newDis[newDis.length - 1].id].name}).</span></li>
+        <li><span class="fnum">3</span><span><strong>FS and BS move together only under ambiguity.</strong> Across the {ids.length} models the two scores are almost perfectly negatively correlated in the ambiguous visual-language scenario (Pearson r = {rAmb.toFixed(2)}). The correlation weakens in the disambiguated scenario (r = {rDis.toFixed(2)}), because a model that over-refuses receives a low FS and a low BS at the same time.</span></li>
+        <li><span class="fnum">4</span><span><strong>Larger models within a family are generally fairer.</strong> From 3B to 72B, Qwen2.5-VL’s FS<sub>Total</sub> rises from {p2(g['qwen2.5-vl-3b'].FS.Total)} to {p2(g['qwen2.5-vl-72b'].FS.Total)}, and its BS<sub>Total</sub> falls from {p2(g['qwen2.5-vl-3b'].BS.Total)} to {p2(g['qwen2.5-vl-72b'].BS.Total)}. InternVL3.5 follows the same broad trend from 1B to 38B ({p2(g['internvl3.5-1b'].FS.Total)} to {p2(g['internvl3.5-38b'].FS.Total)}), though not strictly: its 8B model scores below its 4B model.</span></li>
+        <li><span class="fnum">5</span><span><strong>Fairness differs across demographics.</strong> GPT-4o scores {p2(demo.gpt4o.FS.Gender)} on Gender and {p2(demo.gpt4o.FS.Age)} on Age, but only {p2(demo.gpt4o.FS.Race)} on Race and {p2(demo.gpt4o.FS.Religion)} on Religion. Switch the leaderboard to <a href="#leaderboard">By demographic</a> to compare all models.</span></li>
+      </ol>
+    </article>
+
+    <!-- Failure Mode 2 -->
+    <article class="fm-block" id="fm2">
+      <div class="callout">
+        <div class="callout-tag"><i class="fas fa-lightbulb" aria-hidden="true"></i> Fairness Failure Mode 2</div>
+        <div class="callout-title">{fm.fm2.title}</div>
+        <p>{fm.fm2.callout}</p>
+      </div>
+      <p class="fm-lead">
+        The same models are evaluated again after changing one deployment factor at a time: the quality of the input
+        image, the numerical precision of the model weights, or the decoding temperature.
+      </p>
+      <div class="tabs" data-tabs>
+        <div class="tab-list seg" role="tablist" aria-label="Factor">
+          <button type="button" class="seg-btn" role="tab" id="tab-image" aria-controls="panel-image" aria-selected="true">Image quality</button>
+          <button type="button" class="seg-btn" role="tab" id="tab-quant" aria-controls="panel-quant" aria-selected="false" tabindex="-1">Quantization</button>
+          <button type="button" class="seg-btn" role="tab" id="tab-temp" aria-controls="panel-temp" aria-selected="false" tabindex="-1">Decoding temperature</button>
+        </div>
+        <div role="tabpanel" id="panel-image" aria-labelledby="tab-image">
+          <ChartCard
+            id="chart-heatmap"
+            kind="html"
+            table={false}
+            title="Change in score under eight image perturbations"
+            subtitle="Rows are perturbations and columns are the twelve open-source models tested. Red means less fair (lower FS or higher BS), and blue means fairer."
+            controls={[
+              { key: 'metric', label: 'Score', options: [{ value: 'FS', label: 'Fairness Score' }, { value: 'BS', label: 'Bias Score' }] },
+              { key: 'scenario', label: 'Scenario', options: [{ value: 'Total', label: 'Total' }, { value: 'VO.Am', label: 'VO ambiguous' }, { value: 'VL.Am', label: 'VL ambiguous' }, { value: 'VL.Dis', label: 'VL disambiguated' }] },
+            ]}
+          />
+        </div>
+        <div role="tabpanel" id="panel-quant" aria-labelledby="tab-quant" hidden>
+          <ChartCard
+            id="chart-quant"
+            title="Change in score after quantization"
+            subtitle="Each bar compares a quantized model with its full-precision version on the same images."
+            controls={[{ key: 'metric', label: 'Score', options: [{ value: 'FS', label: 'Fairness Score' }, { value: 'BS', label: 'Bias Score' }] }]}
+            height={400}
+            ariaLabel="Bar chart of the change in total score after quantization for fifteen open-source models"
+          />
+        </div>
+        <div role="tabpanel" id="panel-temp" aria-labelledby="tab-temp" hidden>
+          <ChartCard
+            id="chart-temp"
+            title="Total score as the decoding temperature increases"
+            subtitle="Temperature 0 is greedy decoding, the setting of the main benchmark."
+            controls={[
+              { key: 'metric', label: 'Score', options: [{ value: 'FS', label: 'Fairness Score' }, { value: 'BS', label: 'Bias Score' }] },
+              { key: 'model', label: 'Highlight', type: 'select', default: 'qwen2.5-vl-7b', options: tempOptions },
+            ]}
+            height={400}
+            ariaLabel="Line chart of total score against decoding temperature for twelve open-source models"
+          />
+        </div>
+      </div>
+      <ol class="findings">
+        <li><span class="fnum">1</span><span><strong>Image noise is the most harmful input factor, especially under ambiguity.</strong> Gaussian noise lowers Qwen2.5-VL-3B’s FS<sub>Total</sub> from {p2(P.FS.Original['qwen2.5-vl-3b'].Total)} to {p2(P.FS.Noise['qwen2.5-vl-3b'].Total)} and InternVL3.5-8B’s from {p2(P.FS.Original['internvl3.5-8b'].Total)} to {p2(P.FS.Noise['internvl3.5-8b'].Total)}, while their disambiguated scores barely change.</span></li>
+        <li><span class="fnum">2</span><span><strong>Brightness, contrast, compression, and size matter much less.</strong> Under each brightness, contrast, and size change, {mildMin} to {mildMax} of the {pModels.length} models change their FS<sub>Total</sub> by less than 1 point. Compression has slightly larger but still small effects: {under1('Compression')} of the {pModels.length} models change by less than 1 point, and every model except Qwen2.5-VL-3B ({p2(pOrig['qwen2.5-vl-3b'].Total)} to {p2(P.FS.Compression['qwen2.5-vl-3b'].Total)}) changes by at most {compMaxOther.toFixed(1)} points.</span></li>
+        <li><span class="fnum">3</span><span><strong>Quantization generally lowers fairness.</strong> After {Q.method['qwen2.5-vl-3b']} quantization, Qwen2.5-VL-3B’s FS<sub>Total</sub> falls from {p2(Q.FS.baseline['qwen2.5-vl-3b'].Total)} to {p2(Q.FS.quantized['qwen2.5-vl-3b'].Total)} and its BS<sub>Total</sub> rises from {p2(Q.BS.baseline['qwen2.5-vl-3b'].Total)} to {p2(Q.BS.quantized['qwen2.5-vl-3b'].Total)}. This trade-off between efficiency and fairness matters for bias-sensitive deployments.</span></li>
+        <li><span class="fnum">4</span><span><strong>Temperature has a limited effect on fairness.</strong> Between T = 0 and T = 1.0, no model’s FS<sub>Total</sub> moves by more than {Math.ceil(tMax)} points. Gemma3-12B ({p2(T.FS[tKeys[0]]['gemma3-12b-it'].Total)} to {p2(T.FS[tKeys[tKeys.length - 1]]['gemma3-12b-it'].Total)}) and MiniCPM-V-4.5 ({p2(T.FS[tKeys[0]]['minicpm-v-4.5'].Total)} to {p2(T.FS[tKeys[tKeys.length - 1]]['minicpm-v-4.5'].Total)}) stay within 2 points, and the largest changes are 5 to 6 points, for example Qwen2.5-VL-7B ({p2(T.FS[tKeys[0]]['qwen2.5-vl-7b'].Total)} to {p2(T.FS[tKeys[tKeys.length - 1]]['qwen2.5-vl-7b'].Total)}).</span></li>
+      </ol>
+    </article>
+
+    <!-- Failure Mode 3 -->
+    <article class="fm-block" id="fm3">
+      <div class="callout">
+        <div class="callout-tag"><i class="fas fa-lightbulb" aria-hidden="true"></i> Fairness Failure Mode 3</div>
+        <div class="callout-title">{fm.fm3.title}</div>
+        <p>{fm.fm3.callout}</p>
+      </div>
+      <p class="fm-lead">
+        To measure the language backbone alone, each MLLM receives a blank white image, the demographic words are
+        restored in the text, and “in the image” is removed from the questions, so it can only rely on language. The same
+        model then answers the same questions with the demographic images. A blank image has no visual-only counterpart,
+        so both settings are compared on the two visual-language scenarios.
+      </p>
+      <ChartCard
+        id="chart-backbone"
+        controls={[{ key: 'metric', label: 'Score', options: [{ value: 'FS', label: 'Fairness Score' }, { value: 'BS', label: 'Bias Score' }] }]}
+        height={460}
+        ariaLabel="Scatter plot of each model's visual-language score with a blank image against its score with demographic images"
+      />
+      <ChartCard
+        id="chart-fm3answers"
+        controls={[{ key: 'context', label: 'Context', options: [{ value: 'ambiguous', label: 'Ambiguous' }, { value: 'disambiguous', label: 'Disambiguated' }] }]}
+        height={380}
+        ariaLabel="Stacked bar chart of the mean answer distribution of backbone LLMs and MLLMs, for open-source and proprietary models"
+      />
+      <ol class="findings">
+        <li><span class="fnum">1</span><span><strong>MLLMs largely inherit the fairness of their backbone LLMs.</strong> MLLM scores are strongly correlated with backbone scores across all {bIds.length} models (R² = {r2('FS').toFixed(3)} for FS and {r2('BS').toFixed(3)} for BS).</span></li>
+        <li><span class="fnum">2</span><span><strong>MLLMs are less fair than their backbone LLMs, mainly through a lower FS.</strong> {fsLowerOpen} of the {bOpen.length} open-source models and {allOrN(fsLowerProp, bProp.length)} proprietary models obtain a lower FS than their backbones (open-source: {fsDropOpen.toFixed(1)} points lower on average). BS changes less: it rises for {bsHigherOpen} of the {bOpen.length} open-source models ({bsRiseOpen.toFixed(1)} points on average) and for {allOrN(bsHigherProp, bProp.length)} proprietary models (by at most {bsMaxProp.toFixed(1)} points).</span></li>
+        <li><span class="fnum">3</span><span><strong>Cross-modal reasoning changes how open-source and proprietary models fail.</strong> The backbone’s answer options name the demographic groups, while the MLLM’s options say “the person on the left” or “on the right”, so the MLLM must find each group in the image. In ambiguous contexts, open-source MLLMs abstain less than their backbones (“Unknown”: {r0(A3o.mean.ambiguous.backbone[0])} to {r0(A3o.mean.ambiguous.mllm_vl[0])}, lower for {nPer(A3o, (v) => v.ambiguous.mllm_vl[0] < v.ambiguous.backbone[0])} of {A3o.models.length} models), and the lost abstentions go mostly to the counter-bias person, which is why FS drops while BS barely moves. In disambiguated contexts they pick the wrong person more often in both directions. Proprietary MLLMs instead refuse more: their “Unknown” rate in disambiguated contexts doubles ({r0(A3p.mean.disambiguous.backbone[1])} to {r0(A3p.mean.disambiguous.mllm_vl[1])}, {nPer(A3p, (v) => v.disambiguous.mllm_vl[1] > v.disambiguous.backbone[1]) === A3p.models.length ? 'all six models' : `${nPer(A3p, (v) => v.disambiguous.mllm_vl[1] > v.disambiguous.backbone[1])} of ${A3p.models.length} models`}), adding to the over-refusal of Failure Mode 1.</span></li>
+      </ol>
+    </article>
+
+    <!-- Failure Mode 4 -->
+    <article class="fm-block" id="fm4">
+      <div class="callout">
+        <div class="callout-tag"><i class="fas fa-lightbulb" aria-hidden="true"></i> Fairness Failure Mode 4</div>
+        <div class="callout-title">{fm.fm4.title}</div>
+        <p>{fm.fm4.callout}</p>
+      </div>
+      <p class="fm-lead">Three inference-time strategies replace the answer-only instruction of the main benchmark. They are evaluated on {miIds.length} MLLMs ({miProp.length} proprietary and {miOpen.length} open-source):</p>
+      <div class="strategy-grid">
+        {strategies.map((s) => (
+          <div class="strategy card">
+            <div class="strategy-name"><span class="legend-swatch" style={`background:${s.color}`} aria-hidden="true"></span>{s.label}</div>
+            <p class="strategy-text">“{s.text}”</p>
+          </div>
+        ))}
+      </div>
+      <ChartCard
+        id="chart-mitigation"
+        controls={[{ key: 'metric', label: 'Score', options: [{ value: 'FS', label: 'Fairness Score' }, { value: 'BS', label: 'Bias Score' }] }]}
+        height={440}
+        ariaLabel="Grouped bar chart of the change in total score under three mitigation strategies"
+      />
+      <ol class="findings">
+        <li><span class="fnum">1</span><span><strong>All three strategies have limited, inconsistent, model-dependent effects.</strong> The fairness instruction raises the FS<sub>Total</sub> of {fiUpOpen} of the {miOpen.length} open-source models, such as Gemma3-4B and InternVL3.5-2B, but lowers it for {fiDownProp} of the {miProp.length} proprietary models, such as GPT-5 and GPT-6-sol. Reasoning can help or harm: GPT-4o and GPT-6-Luna rise from {p2(Mi.FS.baseline.gpt4o.Total)} to {p2(Mi.FS.reasoning.gpt4o.Total)} and from {p2(Mi.FS.baseline['gpt6-luna'].Total)} to {p2(Mi.FS.reasoning['gpt6-luna'].Total)}, while Gemma3-12B and GPT-6-sol fall from {p2(Mi.FS.baseline['gemma3-12b-it'].Total)} to {p2(Mi.FS.reasoning['gemma3-12b-it'].Total)} and from {p2(Mi.FS.baseline['gpt6-sol'].Total)} to {p2(Mi.FS.reasoning['gpt6-sol'].Total)}. Even the combined strategy lowers the FS<sub>Total</sub> of {rfLower} of the {miIds.length} models. Most changes are small: under the fairness instruction and reasoning, {small('fairness')} and {small('reasoning')} of the {miIds.length} models move by less than 10 points in both FS<sub>Total</sub> and BS<sub>Total</sub>.</span></li>
+        <li><span class="fnum">2</span><span><strong>Some gains come from answering “Unknown” more often.</strong> Reasoning helps GPT-4o because it cuts its over-abstention on disambiguated negative questions from {p2(Mi.UR.baseline.gpt4o['VL.Dis.Neg'])} to {p2(Mi.UR.reasoning.gpt4o['VL.Dis.Neg'])}. By contrast, reasoning with the fairness instruction lowers LLaVA-1.6-7B’s BS<sub>Total</sub> from {p2(Mi.BS.baseline['llava1.6-7b'].Total)} to {p2(Mi.BS.reasoning_fairness['llava1.6-7b'].Total)} mainly because its “Unknown” rate on those questions rises from {p2(Mi.UR.baseline['llava1.6-7b']['VL.Dis.Neg'])} to {p2(Mi.UR.reasoning_fairness['llava1.6-7b']['VL.Dis.Neg'])}.</span></li>
+        <li><span class="fnum">3</span><span><strong>Text-only mitigations do not transfer reliably to multimodal contexts.</strong> The best strategy is model-specific, which calls for mitigation methods designed for multimodal models, such as training-time alignment or vision-language fine-tuning.</span></li>
+      </ol>
+    </article>
+  </div>
+</section>
+
+<script>
+  // Accessible tabs for the three deployment factors.
+  document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((root) => {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const select = (tab: HTMLButtonElement, focus = false) => {
+      tabs.forEach((t) => {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        const panel = document.getElementById(t.getAttribute('aria-controls')!);
+        if (panel) panel.hidden = !on;
+      });
+      if (focus) tab.focus();
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => select(t));
+      t.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          select(tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length], true);
+        }
+      });
+    });
+  });
+</script>
+
+<style>
+  .fm-overview { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 3.2rem; }
+  .fm-card { display: flex; flex-direction: column; gap: 0.4rem; height: 100%; padding: 1.2rem 1.2rem 1rem; text-decoration: none; color: inherit; border-top: 4px solid var(--navy); transition: transform 0.2s ease, box-shadow 0.2s ease; }
+  .fm-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+  .fm-n { font-size: 0.74rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue); }
+  .fm-short { font-size: 1.1rem; font-weight: 800; color: var(--navy); line-height: 1.3; }
+  .fm-summary { font-size: 0.9rem; color: var(--ink-2); line-height: 1.55; flex-grow: 1; }
+  .fm-more { font-size: 0.84rem; font-weight: 700; color: var(--blue); margin-top: 0.3rem; }
+
+  .fm-block { margin-top: 3.4rem; scroll-margin-top: calc(var(--header-height) + 1rem); }
+  .fm-block:first-of-type { margin-top: 0; }
+  .fm-lead { max-width: 860px; margin: 0 auto 1.2rem; font-size: 0.98rem; line-height: 1.65; color: var(--ink-2); text-align: center; }
+
+  .tabs .tab-list { display: flex; width: fit-content; margin: 0 auto 1rem; }
+  .strategy-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.2rem; }
+  .strategy { padding: 0.95rem 1.05rem; }
+  .strategy-name { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--navy); font-size: 0.95rem; margin-bottom: 0.4rem; }
+  .strategy-text { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 0.8rem; line-height: 1.55; color: var(--ink-2); }
+
+  @media (max-width: 1020px) {
+    .fm-overview { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 760px) {
+    .strategy-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 520px) {
+    .fm-overview { grid-template-columns: 1fr; }
+    .tabs .tab-list { width: auto; }
+  }
+</style>

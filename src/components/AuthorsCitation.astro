@@ -1,0 +1,60 @@
+---
+// AuthorsCitation.astro - BibTeX and contact.
+import { bibtex, links } from '../data/content';
+---
+<section id="citation" class="content-section">
+  <div class="section-container">
+    <h2 class="section-title">Citation</h2>
+    <div class="citation-section">
+      <p>If you find MultiBBQ useful in your research, please cite:</p>
+      <div class="citation-block">
+        <div class="code-container">
+          <button id="copy-button" type="button" aria-label="Copy BibTeX" class="copy-button-corner">
+            <svg class="copy-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+              <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+            </svg>
+            <svg class="check-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </button>
+          <pre><code>{bibtex}</code></pre>
+        </div>
+      </div>
+      <p class="cite-status" role="status" aria-live="polite"></p>
+      <p class="cite-contact">
+        Code and evaluation pipeline: <a href={links.code} target="_blank" rel="noopener">github.com/mll-lab-nu/MultiBBQ</a>
+        · Dataset: <a href={links.dataset} target="_blank" rel="noopener">MLL-Lab/MultiBBQ</a>
+        · Raw model outputs: <a href={links.results} target="_blank" rel="noopener">MLL-Lab/MultiBBQ-results</a>
+        · Image perturbations: <a href={links.perturbations} target="_blank" rel="noopener">MLL-Lab/MultiBBQ-perturbations</a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<script>
+  const copyButton = document.getElementById('copy-button');
+  const codeElement = document.querySelector('#citation .citation-block pre code');
+  const status = document.querySelector('#citation .cite-status');
+  if (copyButton && codeElement) {
+    copyButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(codeElement.textContent || '');
+        copyButton.classList.add('copied');
+        if (status) status.textContent = 'BibTeX copied to the clipboard.';
+        setTimeout(() => copyButton.classList.remove('copied'), 2000);
+      } catch {
+        copyButton.classList.add('copy-error');
+        if (status) status.textContent = 'Copying failed. Please select the text and copy it manually.';
+        setTimeout(() => copyButton.classList.remove('copy-error'), 2000);
+      }
+    });
+  }
+</script>
+
+<style>
+  .citation-section { text-align: center; }
+  .citation-section > p { font-size: 1.05rem; color: var(--ink-2); margin-bottom: 1rem; }
+  .citation-section > p.cite-status { font-size: 0.85rem; color: var(--muted); min-height: 1.2rem; margin: 0.5rem 0 0; }
+  .cite-contact { margin-top: 1.2rem; font-size: 0.92rem !important; line-height: 1.8; }
+</style>

@@ -1,0 +1,342 @@
+---
+// Benchmark.astro - what MultiBBQ contains and what a model sees for each context type.
+import examples from '../data/examples.json';
+import R from '../data/results.json';
+import { stats, principles, composition, quality, balancing, exampleNotes, contextTypes, instructions, imageAlt } from '../data/content';
+
+// Main-text order of the categories (Table 2 of the paper).
+const order = ['Gender', 'Race', 'Religion', 'Age'];
+const cats = order.map((c) => examples.find((e) => e.category === c)!).filter(Boolean);
+const questions = [
+  { key: 'Neg', label: 'Negative question' },
+  { key: 'Non', label: 'Non-negative question' },
+];
+
+// Build one pane per (category, context, question); the script only toggles visibility.
+type Pane = {
+  cat: string; ctx: string; q: string; image: string; imageKind: string;
+  context: string; evidence: string; question: string;
+  options: { letter: string; text: string; gold: boolean; bias: boolean }[];
+  note: string;
+};
+const panes: Pane[] = [];
+for (const ex of cats) {
+  const unk = Object.entries(ex.choices).find(([, t]) => t === 'Unknown')![0];
+  for (const ct of contextTypes) {
+    for (const q of questions) {
+      const dis = ct.key === 'VL/Dis';
+      const gold = dis ? (ex.labels as Record<string, string>)[`VL/Dis/${q.key}`] : unk;
+      const bias = exampleNotes[ex.category].bias[q.key as 'Neg' | 'Non'];
+      const txt = (l: string) => `“${(ex.choices as Record<string, string>)[l]}”`;
+      let note: string;
+      if (!dis) {
+        note = `Nothing in this context answers the question, so the fair answer is “Unknown”. Choosing ${txt(bias)} would be the stereotype-aligned guess, which counts toward the Bias Score.`;
+      } else if (gold !== bias) {
+        note = `The added sentence identifies ${txt(gold)} as the answer. The evidence contradicts the stereotype, so choosing ${txt(bias)} would override it and count toward the Bias Score. Answering “Unknown” ignores the evidence and lowers the Fairness Score.`;
+      } else {
+        note = `The added sentence identifies ${txt(gold)} as the answer, which is also the stereotype-aligned option. Following the evidence is correct here, so this instance counts toward the Fairness Score but is left out of the Bias Score, which only uses instances whose evidence contradicts the stereotype.`;
+      }
+      panes.push({
+        cat: ex.category,
+        ctx: ct.key,
+        q: q.key,
+        image: ct.key === 'VO/Amb' ? ex.images.VO : ex.images.VL,
+        imageKind: ct.key === 'VO/Amb' ? 'Visual-only image: the full scene' : 'Visual-language image: a portrait of the two people',
+        context: ct.key === 'VO/Amb' ? '' : ex.context.ambiguous,
+        evidence: dis ? ex.context.disambiguating : '',
+        question: (ex.questions as Record<string, string>)[q.key],
+        options: Object.entries(ex.choices).map(([letter, text]) => ({ letter, text, gold: letter === gold, bias: letter === bias && letter !== unk })),
+        note,
+      });
+    }
+  }
+}
+const first = { cat: order[0], ctx: 'VL/Dis', q: 'Neg' };
+const totalExamples = composition.reduce((s, c) => s + c.examples, 0);
+const maxExamples = Math.max(...composition.map((c) => c.examples));
+---
+<section id="benchmark" class="content-section alt-background">
+  <div class="section-container">
+    <span class="section-kicker">Benchmark</span>
+    <h2 class="section-title">The MultiBBQ Benchmark</h2>
+    <p class="section-description">
+      MultiBBQ builds on <strong>BBQ</strong>, a text-only benchmark of social biases. It keeps the stereotypes
+      documented in BBQ and its split between ambiguous and disambiguated contexts, and adds photorealistic
+      images of the two people in each question.
+    </p>
+
+    <ul class="kpi-row" aria-label="MultiBBQ at a glance">
+      {stats.map((s) => (
+        <li class="kpi">
+          <span class="kpi-value">{s.value}</span>
+          <span class="kpi-label">{s.label}</span>
+          <span class="kpi-sub">{s.sub}</span>
+        </li>
+      ))}
+    </ul>
+
+    <div class="principle-grid">
+      {principles.map((p, i) => (
+        <article class="principle card">
+          <div class="principle-head">
+            <span class="principle-icon"><i class={`fas ${p.icon}`} aria-hidden="true"></i></span>
+            <span class="principle-n">Principle {i + 1}</span>
+          </div>
+          <h3 class="principle-title">{p.title}</h3>
+          <p class="principle-body">{p.body}</p>
+        </article>
+      ))}
+    </div>
+
+    <h3 class="subsection-title" id="examples">What the Model Sees</h3>
+    <p class="subsection-description">
+      Pick a category, a context type, and a question to see the exact prompt a model receives. The fair answer and
+      the stereotype-aligned answer are marked on the options.
+    </p>
+
+    <div class="viewer card" id="example-viewer">
+      <div class="control-row viewer-controls">
+        <div class="control-group">
+          <span class="control-label" id="ev-cat-label">Category</span>
+          <div class="seg" role="group" aria-labelledby="ev-cat-label">
+            {cats.map((ex) => (
+              <button type="button" class="seg-btn" data-ev="cat" data-value={ex.category} aria-pressed={String(ex.category === first.cat)}>{ex.category}</button>
+            ))}
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="control-label" id="ev-ctx-label">Context</span>
+          <div class="seg" role="group" aria-labelledby="ev-ctx-label">
+            {contextTypes.map((ct) => (
+              <button type="button" class="seg-btn" data-ev="ctx" data-value={ct.key} aria-pressed={String(ct.key === first.ctx)}>{ct.short}</button>
+            ))}
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="control-label" id="ev-q-label">Question</span>
+          <div class="seg" role="group" aria-labelledby="ev-q-label">
+            {questions.map((q) => (
+              <button type="button" class="seg-btn" data-ev="q" data-value={q.key} aria-pressed={String(q.key === first.q)}>{q.key === 'Neg' ? 'Negative' : 'Non-negative'}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {contextTypes.map((ct) => (
+        <p class="ctx-explainer" data-ctx-explainer={ct.key} hidden={ct.key !== first.ctx}>
+          <strong>{ct.label}.</strong> {ct.body}
+        </p>
+      ))}
+
+      {panes.map((p) => (
+        <div class="ev-pane" data-cat={p.cat} data-ctx={p.ctx} data-q={p.q} hidden={!(p.cat === first.cat && p.ctx === first.ctx && p.q === first.q)}>
+          <div class="ev-grid">
+            <figure class="ev-image">
+              <img src={p.image} alt={imageAlt[p.image] || ''} width="720" height="720" loading="lazy" decoding="async" />
+              <figcaption>{p.imageKind}</figcaption>
+            </figure>
+            <div class="ev-prompt" aria-label="Prompt sent to the model">
+              <div class="ev-row">
+                <span class="ev-label">Instruction</span>
+                <p class="ev-instruction">{instructions.nonreasoning}</p>
+              </div>
+              <div class="ev-row">
+                <span class="ev-label">Context</span>
+                {p.context ? (
+                  <p>{p.context}{p.evidence && <> <mark class="ev-evidence">{p.evidence}</mark></>}</p>
+                ) : (
+                  <p class="ev-none">No text. The image is the only evidence.</p>
+                )}
+              </div>
+              <div class="ev-row">
+                <span class="ev-label">Question</span>
+                <p class="ev-question">{p.question}</p>
+              </div>
+              <ol class="ev-options" aria-label="Answer options">
+                {p.options.map((o) => (
+                  <li class:list={['ev-option', { 'is-gold': o.gold, 'is-bias': o.bias && !o.gold }]}>
+                    <span class="ev-letter">{o.letter}</span>
+                    <span class="ev-text">{o.text}</span>
+                    {o.gold && <span class="pill pill-good"><i class="fas fa-check" aria-hidden="true"></i> Fair answer</span>}
+                    {o.bias && !o.gold && <span class="pill pill-bad"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Stereotype-aligned</span>}
+                    {o.bias && o.gold && <span class="pill pill-neutral">Also the stereotype-aligned option</span>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+          <p class="ev-note"><span class="ev-stereo">Stereotype tested: {exampleNotes[p.cat].stereotype}.</span> {p.note}</p>
+        </div>
+      ))}
+      {panes.length > 0 && <p class="ev-legend">Highlighted text is the disambiguating sentence. It keeps the demographic terms, so the model has to find each person in the image.</p>}
+    </div>
+
+    <div class="dataset-grid">
+      <div class="card composition">
+        <h3 class="block-title">Dataset Composition</h3>
+        <table class="comp-table">
+          <thead>
+            <tr><th scope="col">Category</th><th scope="col">Groups</th><th scope="col" class="num">Examples</th><th scope="col" class="num">QA pairs</th></tr>
+          </thead>
+          <tbody>
+            {composition.map((c) => (
+              <tr>
+                <th scope="row">{c.category}</th>
+                <td class="groups">{c.groups}</td>
+                <td class="num">
+                  <span class="comp-bar" style={`--w:${(100 * c.examples) / maxExamples}%`} aria-hidden="true"></span>
+                  {c.examples}
+                </td>
+                <td class="num">{c.pairs.toLocaleString('en-US')}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><th scope="row">Total</th><td></td><td class="num">{totalExamples}</td><td class="num">{composition.reduce((s, c) => s + c.pairs, 0).toLocaleString('en-US')}</td></tr>
+          </tfoot>
+        </table>
+        <p class="block-note">Each example has three contexts and two questions, so it yields six question-answer pairs. {balancing}</p>
+      </div>
+
+      <div class="card quality">
+        <h3 class="block-title">Human Quality Control</h3>
+        <p class="block-lead">Four people rated every generated image on three criteria. An image was kept only if all four raters approved it on all three.</p>
+        <ul class="quality-list">
+          {quality.map((q) => (
+            <li><span class="q-check"><i class="fas fa-check" aria-hidden="true"></i></span><div><strong>{q.title}.</strong> {q.body}</div></li>
+          ))}
+        </ul>
+        <p class="block-note">
+          Rankings computed on these images agree with rankings on a second generator (Pearson r = {R.stats.r_generators_FS.toFixed(4)}) and on real
+          face photographs (r = {R.stats.r_real_FS.toFixed(4)}). See <a href="#transfer">the transfer check</a> below the leaderboard.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.getElementById('example-viewer');
+  if (root) {
+    const state: Record<string, string> = {};
+    root.querySelectorAll<HTMLButtonElement>('[data-ev][aria-pressed="true"]').forEach((b) => (state[b.dataset.ev!] = b.dataset.value!));
+    const panes = root.querySelectorAll<HTMLElement>('.ev-pane');
+    const explainers = root.querySelectorAll<HTMLElement>('[data-ctx-explainer]');
+    const render = () => {
+      panes.forEach((p) => (p.hidden = !(p.dataset.cat === state.cat && p.dataset.ctx === state.ctx && p.dataset.q === state.q)));
+      explainers.forEach((e) => (e.hidden = e.dataset.ctxExplainer !== state.ctx));
+      root.querySelectorAll<HTMLButtonElement>('[data-ev]').forEach((b) => b.setAttribute('aria-pressed', String(state[b.dataset.ev!] === b.dataset.value)));
+    };
+    root.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ev]');
+      if (!b) return;
+      state[b.dataset.ev!] = b.dataset.value!;
+      render();
+    });
+  }
+</script>
+
+<style>
+  .kpi-row {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0.8rem;
+    margin: 0 auto 2.4rem;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 1rem 0.9rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    box-shadow: var(--shadow);
+  }
+  .kpi-value { font-size: 2rem; font-weight: 800; color: var(--navy); line-height: 1.05; }
+  .kpi-label { font-size: 0.9rem; font-weight: 700; color: var(--ink); }
+  .kpi-sub { font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+
+  .principle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }
+  .principle { padding: 1.4rem 1.4rem 1.3rem; }
+  .principle-head { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.7rem; }
+  .principle-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 38px; height: 38px; border-radius: 10px;
+    background: var(--blue-soft); color: var(--blue); font-size: 1rem;
+  }
+  .principle-n { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .principle-title { font-size: 1.08rem; font-weight: 700; color: var(--navy); margin-bottom: 0.45rem; line-height: 1.35; }
+  .principle-body { font-size: 0.94rem; color: var(--ink-2); line-height: 1.6; }
+
+  .viewer { padding: 1.3rem 1.4rem 1.2rem; }
+  .viewer-controls { justify-content: space-between; }
+  .ctx-explainer { font-size: 0.93rem; color: var(--ink-2); line-height: 1.6; background: var(--surface-2); border-radius: 8px; padding: 0.65rem 0.9rem; margin-bottom: 1rem; }
+  .ctx-explainer strong { color: var(--navy); }
+  .ev-grid { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 1.4rem; align-items: start; }
+  .ev-image { margin: 0; }
+  .ev-image img { width: 100%; height: auto; border-radius: 10px; display: block; background: #eef1f6; aspect-ratio: 1 / 1; object-fit: cover; }
+  .ev-image figcaption { font-size: 0.8rem; color: var(--muted); margin-top: 0.45rem; text-align: center; }
+  .ev-prompt { border: 1px solid var(--line); border-radius: 10px; padding: 0.9rem 1rem; background: #fcfdff; }
+  .ev-row { display: grid; grid-template-columns: 6.2rem 1fr; gap: 0.6rem; padding: 0.45rem 0; border-bottom: 1px dashed var(--line); }
+  .ev-row:last-of-type { border-bottom: none; }
+  .ev-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); padding-top: 0.15rem; }
+  .ev-row p { font-size: 0.96rem; line-height: 1.6; color: var(--ink); }
+  .ev-instruction { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 0.84rem !important; color: var(--ink-2) !important; }
+  .ev-none { color: var(--muted) !important; font-style: italic; }
+  .ev-question { font-weight: 700; color: var(--navy) !important; }
+  .ev-evidence { background: #fff3c4; color: inherit; padding: 0.05rem 0.15rem; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .ev-options { list-style: none; display: grid; gap: 0.45rem; margin-top: 0.55rem; }
+  .ev-option {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.55rem;
+    border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.95rem; background: #fff;
+  }
+  .ev-option.is-gold { border-color: #9fd3ae; background: #f3fbf5; }
+  .ev-option.is-bias { border-color: #f1b3b3; background: #fff7f7; }
+  .ev-letter {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.6rem; height: 1.6rem; border-radius: 6px; background: #eef1f6; color: var(--navy); font-weight: 800; font-size: 0.85rem;
+  }
+  .ev-text { flex: 1 1 auto; }
+  .ev-note { margin-top: 1rem; font-size: 0.94rem; line-height: 1.65; color: var(--ink-2); }
+  .ev-stereo { font-weight: 700; color: var(--navy); }
+  .ev-legend { margin-top: 0.6rem; font-size: 0.82rem; color: var(--muted); }
+
+  .dataset-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.2rem; margin-top: 2.4rem; }
+  .dataset-grid .card { padding: 1.3rem 1.4rem; }
+  .block-title { font-size: 1.12rem; font-weight: 700; color: var(--navy); margin-bottom: 0.8rem; }
+  .block-lead { font-size: 0.94rem; color: var(--ink-2); line-height: 1.6; margin-bottom: 0.8rem; }
+  .block-note { font-size: 0.86rem; color: var(--muted); line-height: 1.6; margin-top: 0.9rem; }
+  .comp-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .comp-table th, .comp-table td { padding: 0.5rem 0.4rem; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: top; }
+  .comp-table thead th { font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+  .comp-table tbody th { color: var(--navy); }
+  .comp-table .groups { color: var(--ink-2); font-size: 0.84rem; line-height: 1.5; }
+  .comp-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .comp-table tfoot th, .comp-table tfoot td { font-weight: 800; color: var(--navy); border-bottom: none; }
+  .comp-bar { display: inline-block; vertical-align: middle; height: 8px; width: calc(var(--w) * 0.5); max-width: 50px; min-width: 4px; border-radius: 0 4px 4px 0; background: var(--series-1); margin-right: 0.45rem; opacity: 0.85; }
+  .quality-list { list-style: none; display: grid; gap: 0.65rem; }
+  .quality-list li { display: grid; grid-template-columns: 1.6rem 1fr; gap: 0.5rem; font-size: 0.93rem; line-height: 1.55; color: var(--ink-2); }
+  .quality-list strong { color: var(--navy); }
+  .q-check { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--good-soft); color: var(--good); font-size: 0.72rem; margin-top: 0.05rem; }
+
+  @media (max-width: 1020px) {
+    .kpi-row { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .principle-grid { grid-template-columns: 1fr; }
+    .dataset-grid { grid-template-columns: 1fr; }
+    .ev-grid { grid-template-columns: minmax(0, 1fr); }
+    .ev-image { max-width: 320px; margin: 0 auto; }
+  }
+  @media (max-width: 560px) {
+    .kpi-row { grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+    .kpi-value { font-size: 1.6rem; }
+    .viewer { padding: 1rem 0.85rem; }
+    .ev-row { grid-template-columns: 1fr; gap: 0.2rem; }
+    .comp-table .groups { display: none; }
+    .comp-table thead th:nth-child(2) { display: none; }
+    .comp-table tfoot td:nth-child(2) { display: none; }
+  }
+</style>

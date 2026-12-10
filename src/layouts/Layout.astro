@@ -1,0 +1,101 @@
+---
+// src/layouts/Layout.astro
+import '../styles/global.css';
+import '../styles/charts.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { site, paper, authors, links } from '../data/content';
+
+const { title } = Astro.props;
+const DESC = paper.description;
+const OG_IMG = `${site.url}/social-preview.png`;
+const FULL_TITLE = `${paper.name}: ${paper.title}`;
+const scholarNames = authors.map((a) => {
+  const parts = a.name.split(' ');
+  return `${parts.slice(-1)[0]}, ${parts.slice(0, -1).join(' ')}`;
+});
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ScholarlyArticle',
+  headline: paper.title,
+  alternativeHeadline: 'MultiBBQ: a fairness benchmark for multimodal LLMs',
+  description: DESC,
+  image: OG_IMG,
+  url: `${site.url}/`,
+  datePublished: '2026',
+  author: authors.map((a) => (a.url ? { '@type': 'Person', name: a.name, url: a.url } : { '@type': 'Person', name: a.name })),
+  publisher: { '@type': 'Organization', name: 'MLL Lab, Northwestern University', url: 'https://www.mll.lab.northwestern.edu/' },
+};
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script is:inline>document.documentElement.classList.add('js')</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={DESC} />
+    <meta name="keywords" content="MultiBBQ, fairness, social bias, multimodal large language models, MLLM, vision-language models, BBQ, benchmark, fairness score, bias score, stereotypes, AI safety" />
+    <meta name="author" content={authors.map((a) => a.name).join(', ')} />
+    <meta name="theme-color" content="#1b395a" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="canonical" href={`${site.url}/`} />
+    <meta name="generator" content={Astro.generator} />
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={FULL_TITLE} />
+    <meta property="og:description" content={DESC} />
+    <meta property="og:image" content={OG_IMG} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:url" content={`${site.url}/`} />
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={FULL_TITLE} />
+    <meta name="twitter:description" content={DESC} />
+    <meta name="twitter:image" content={OG_IMG} />
+    <!-- Google Scholar -->
+    <meta name="citation_title" content={paper.title} />
+    {scholarNames.map((n) => <meta name="citation_author" content={n} />)}
+    <meta name="citation_publication_date" content="2026" />
+    <meta name="citation_conference_title" content="The Fortieth Annual Conference on Neural Information Processing Systems" />
+    <meta name="citation_pdf_url" content={`${site.url}${links.pdf}`} />
+    <meta name="robots" content="index, follow" />
+    <title>{title}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+      onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true}],throwOnError:false});"></script>
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>
+
+<style is:global>
+  .skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -3rem;
+    z-index: 200;
+    background: var(--navy);
+    color: #fff;
+    padding: 0.5rem 0.9rem;
+    border-radius: 6px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus { top: 0.6rem; }
+</style>

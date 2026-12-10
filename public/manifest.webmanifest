@@ -1,0 +1,12 @@
+{
+  "name": "MultiBBQ: Fairness Failure Modes of Multimodal LLMs",
+  "short_name": "MultiBBQ",
+  "description": "A controllable fairness benchmark for multimodal LLMs.",
+  "icons": [
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "theme_color": "#1b395a",
+  "background_color": "#ffffff",
+  "display": "browser",
+  "start_url": "/"
+}

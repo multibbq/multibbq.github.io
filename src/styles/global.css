@@ -1,0 +1,455 @@
+/* global.css - base styles for the MultiBBQ site (adapted from the FedAgent template). */
+
+:root {
+  color-scheme: light;
+  --page-max-width: 1100px;
+  --header-height: 60px;
+
+  /* Brand (sampled from the MultiBBQ logo) */
+  --navy: #1b395a;
+  --navy-2: #26507e;
+  --blue: #3069c4;
+  --blue-soft: #eaf1fb;
+
+  /* Ink and surfaces */
+  --ink: #1f2530;
+  --ink-2: #4a5160;
+  --muted: #6b7280;
+  --line: #e3e7ee;
+  --line-2: #eef1f6;
+  --surface: #ffffff;
+  --surface-2: #f6f8fb;
+  --page: #f0f3f8;
+
+  /* Metrics: Fairness Score is blue (higher is better), Bias Score is red (lower is better). */
+  --fs: #2a78d6;
+  --fs-soft: #e3eefb;
+  --bs: #e34948;
+  --bs-soft: #fde8e8;
+
+  /* Categorical chart slots (validated: dataviz palette, light surface) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --deemph: #c3c8d2;
+
+  /* Status (always paired with an icon and a label) */
+  --good: #0a7d2c;
+  --good-soft: #e5f4e9;
+  --critical: #c53030;
+  --critical-soft: #fdecec;
+
+  --radius: 12px;
+  --shadow: 0 3px 14px rgba(20, 34, 60, 0.07);
+  --shadow-lg: 0 8px 30px rgba(20, 34, 60, 0.12);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  color: var(--ink);
+  background-color: var(--page);
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  width: 100%;
+  overflow-x: hidden;
+  background-image: url('/src/assets/background-blurred.svg');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  background-color: var(--page);
+  line-height: 1.5;
+}
+
+main {
+  padding-top: var(--header-height);
+  flex-grow: 1;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+a { color: var(--blue); }
+
+[hidden] { display: none !important; }
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+sub { font-size: 0.72em; line-height: 0; }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; border: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero title animation (from the template)                            */
+/* ------------------------------------------------------------------ */
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(15px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.reveal-char { display: inline-block; opacity: 0; animation: reveal 1.5s forwards; }
+.reveal-word { white-space: nowrap; }
+/* When JS runs, keep the animated title hidden until the animation drives it in. */
+.js #animated-title { opacity: 0; }
+
+/* ------------------------------------------------------------------ */
+/* Sections                                                           */
+/* ------------------------------------------------------------------ */
+.content-section {
+  width: 100%;
+  padding: 4.5rem 1rem;
+  scroll-margin-top: calc(var(--header-height) + 0.5rem);
+}
+.content-section.alt-background { background-color: rgba(255, 255, 255, 0.92); }
+.section-container { max-width: var(--page-max-width); margin: 0 auto; }
+
+.section-kicker {
+  display: block;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin-bottom: 0.5rem;
+}
+.section-title {
+  font-size: 2.4rem;
+  font-weight: 800;
+  color: var(--navy);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin-bottom: 1.1rem;
+  text-align: center;
+}
+.section-description {
+  font-size: 1.08rem;
+  color: var(--ink-2);
+  line-height: 1.7;
+  max-width: 800px;
+  margin: 0 auto 2.4rem;
+  text-align: center;
+}
+.section-description strong { color: var(--navy); }
+
+.subsection-title {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--navy);
+  margin: 3rem 0 0.6rem;
+  text-align: center;
+}
+.subsection-description {
+  font-size: 1rem;
+  color: var(--ink-2);
+  line-height: 1.65;
+  max-width: 760px;
+  margin: 0 auto 1.6rem;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared UI primitives                                               */
+/* ------------------------------------------------------------------ */
+/* Grid children may shrink below their content width (wide formulas and tables scroll inside). */
+:where(.metric-grid, .agg, .dataset-grid, .principle-grid, .strategy-grid, .bbq-models, .ev-grid, .fm-overview) > * { min-width: 0; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  background: #e9eef6;
+  border-radius: 30px;
+  padding: 3px;
+  gap: 2px;
+}
+.seg-btn {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0.42rem 0.95rem;
+  border-radius: 30px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  white-space: nowrap;
+}
+.seg-btn:hover { color: var(--navy); }
+.seg-btn.active,
+.seg-btn[aria-pressed='true'],
+.seg-btn[aria-selected='true'] { background: var(--navy); color: #fff; }
+
+.control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.2rem;
+  margin-bottom: 1rem;
+}
+.control-row.center { justify-content: center; }
+.control-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-right: 0.35rem;
+}
+.control-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
+
+.select {
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 0.42rem 2rem 0.42rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 0.65rem center;
+  appearance: none;
+  cursor: pointer;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 0.16rem 0.55rem;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+.pill-prop { background: #e6effb; color: #1f4f96; }
+.pill-open { background: #fdeee6; color: #8f3a12; }
+.pill-good { background: var(--good-soft); color: var(--good); }
+.pill-bad { background: var(--critical-soft); color: var(--critical); }
+.pill-neutral { background: #eef1f6; color: var(--ink-2); }
+
+.fs-text { color: #1d5fae; font-weight: 700; }
+.bs-text { color: #b52f2f; font-weight: 700; }
+
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroll-hint { display: none; font-size: 0.8rem; color: var(--muted); margin: 0 0 0.5rem; }
+@media (max-width: 760px) { .scroll-hint { display: block; } }
+
+/* A fraction written in words: numerator over denominator. */
+.frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; text-align: center; line-height: 1.35; max-width: 100%; }
+.frac > .num { padding: 0 0.35rem 0.25rem; }
+.frac > .den { padding: 0.3rem 0.35rem 0; border-top: 1.5px solid currentColor; }
+
+/* Denominator chips: counts the dataset fixes versus counts that change with the model's abstentions. */
+.chip { display: inline; padding: 0.06rem 0.38rem; border-radius: 5px; font-weight: 600; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.chip.fix { background: #e3edfb; color: #1c4f94; }
+.chip.var { background: #fdeccc; color: #8a4b0b; }
+
+.callout {
+  position: relative;
+  background: linear-gradient(135deg, #f5f8fd, #eef3fb);
+  border: 1px solid #d5e0f0;
+  border-left: 5px solid var(--blue);
+  border-radius: 10px;
+  padding: 1.1rem 1.4rem 1.15rem;
+  margin: 0 auto 1.8rem;
+  max-width: 900px;
+}
+.callout-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin-bottom: 0.45rem;
+}
+.callout-title { font-size: 1.12rem; font-weight: 700; color: var(--navy); margin-bottom: 0.35rem; }
+.callout p { font-size: 1rem; line-height: 1.6; color: var(--ink-2); }
+
+.findings {
+  list-style: none;
+  display: grid;
+  gap: 0.75rem;
+  max-width: 900px;
+  margin: 1.5rem auto 0;
+  counter-reset: none;
+}
+.findings li {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: 0.6rem;
+  align-items: start;
+  font-size: 0.98rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.findings .fnum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-top: 0.05rem;
+}
+.findings strong { color: var(--navy); }
+
+/* ------------------------------------------------------------------ */
+/* Resource buttons (hero)                                            */
+/* ------------------------------------------------------------------ */
+.resources-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.8rem;
+  margin: 0 auto;
+  max-width: 880px;
+}
+.resource-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background-color: var(--surface);
+  color: var(--navy);
+  padding: 0.75rem 1.3rem;
+  border-radius: 30px;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 0.98rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.resource-button:hover { background-color: #f5f8ff; transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1); }
+.resource-icon { font-size: 1.05rem; color: currentColor; flex-shrink: 0; }
+.resource-icon-img { width: 20px; height: 20px; flex-shrink: 0; }
+
+/* ------------------------------------------------------------------ */
+/* Authors card and citation block                                    */
+/* ------------------------------------------------------------------ */
+.authors-list { line-height: 1.7; font-size: 1.08rem; color: var(--ink-2); }
+.authors-list a {
+  color: var(--navy);
+  text-decoration: none;
+  font-weight: 600;
+  border-bottom: 1px dotted #b9c3d3;
+  padding-bottom: 1px;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+.authors-list a:hover { color: var(--blue); border-bottom: 1px solid var(--blue); }
+.author-plain { color: var(--navy); font-weight: 600; }
+.affiliation-marker { font-size: 0.78em; vertical-align: super; margin-left: 1px; line-height: 0; }
+.affiliations { font-size: 0.95rem; color: var(--muted); }
+
+.citation-block {
+  background-color: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 1.4rem 1.5rem;
+  max-width: 820px;
+  margin: 0 auto;
+  text-align: left;
+  overflow: hidden;
+}
+.code-container { position: relative; overflow-x: auto; }
+.citation-block pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-family: 'SFMono-Regular', Menlo, Consolas, 'Courier New', monospace;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: #333;
+  padding-right: 40px;
+}
+.copy-button-corner {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  background-color: #4a5568;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+.copy-button-corner:hover { opacity: 1; background-color: #2d3748; }
+.copy-button-corner.copied { background-color: #2f855a; }
+.copy-button-corner.copy-error { background-color: #c53030; }
+.copy-button-corner svg { width: 18px; height: 18px; color: #fff; }
+.copy-button-corner .check-icon { display: none; }
+.copy-button-corner.copied .copy-icon { display: none; }
+.copy-button-corner.copied .check-icon { display: block; }
+
+/* ------------------------------------------------------------------ */
+/* Header dropdown behaviour (click to open on touch devices)          */
+/* ------------------------------------------------------------------ */
+.dropdown.open .dropdown-menu { opacity: 1 !important; visibility: visible !important; transform: translateX(-50%) translateY(0) !important; }
+.dropdown.open .dropdown-icon { transform: rotate(180deg); }
+@media (hover: none) {
+  .dropdown:hover .dropdown-menu { opacity: 0 !important; visibility: hidden !important; }
+  .dropdown.open .dropdown-menu { opacity: 1 !important; visibility: visible !important; transform: none !important; left: auto; right: 0; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                         */
+/* ------------------------------------------------------------------ */
+@media (max-width: 768px) {
+  .content-section { padding: 3.2rem 1rem; }
+  .section-title { font-size: 1.85rem; }
+  .section-description { font-size: 1rem; margin-bottom: 1.8rem; }
+  .subsection-title { font-size: 1.25rem; margin-top: 2.4rem; }
+  .callout { padding: 1rem 1.05rem; }
+  .findings li { font-size: 0.95rem; grid-template-columns: 1.8rem 1fr; }
+  .resource-button { padding: 0.65rem 1.05rem; font-size: 0.92rem; }
+}

@@ -1,0 +1,75 @@
+---
+// ChartCard.astro - one figure: controls above, the chart, a caption, and its data-table twin.
+// The chart itself is drawn by src/scripts/charts.ts, keyed by `id`.
+interface Option { value: string; label: string }
+interface Control {
+  key: string;
+  label?: string;
+  type?: 'seg' | 'select';
+  options: Option[];
+  default?: string;
+  showFor?: { key: string; values: string[] };
+}
+interface Props {
+  id: string;
+  chart?: string;
+  title?: string;
+  subtitle?: string;
+  controls?: Control[];
+  height?: number;
+  mobileHeight?: number;
+  kind?: 'canvas' | 'html';
+  ariaLabel?: string;
+  table?: boolean;
+}
+const { id, chart = id, title, subtitle, controls = [], height = 420, mobileHeight, kind = 'canvas', ariaLabel = title || '', table = true } = Astro.props;
+const state = Object.fromEntries(controls.map((c) => [c.key, c.default ?? c.options[0].value]));
+---
+<figure class="chart-card" id={id} data-chart={chart} data-state={JSON.stringify(state)}>
+  <div class="chart-head">
+    <div class="chart-title" data-chart-title>{title}</div>
+    <div class="chart-subtitle" data-chart-subtitle set:html={subtitle || ''} />
+  </div>
+  {controls.length > 0 && (
+    <div class="control-row">
+      {controls.map((c) => (
+        <div class="control-group" data-ctl-group={c.key} data-show-for={c.showFor ? JSON.stringify(c.showFor) : undefined} hidden={c.showFor ? !c.showFor.values.includes(state[c.showFor.key]) : undefined}>
+          {c.label && <span class="control-label" id={`${id}-${c.key}-label`}>{c.label}</span>}
+          {c.type === 'select' ? (
+            <select class="select" data-ctl={c.key} aria-labelledby={c.label ? `${id}-${c.key}-label` : undefined}>
+              {c.options.map((o) => <option value={o.value} selected={o.value === state[c.key]}>{o.label}</option>)}
+            </select>
+          ) : (
+            <div class="seg" role="group" aria-labelledby={c.label ? `${id}-${c.key}-label` : undefined}>
+              {c.options.map((o) => (
+                <button type="button" class="seg-btn" data-ctl={c.key} data-value={o.value} aria-pressed={String(o.value === state[c.key])}>{o.label}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  )}
+  {kind === 'canvas' ? (
+    <div class="chart-canvas-wrap" data-canvas-wrap style={`--h:${height}px;--hm:${mobileHeight ?? Math.round(height * 0.85)}px`}>
+      <canvas role="img" aria-label={ariaLabel}></canvas>
+    </div>
+  ) : (
+    <div data-html-slot></div>
+  )}
+  <figcaption class="chart-caption" data-caption></figcaption>
+  <slot />
+  {table && (
+    <details class="data-table">
+      <summary>Show the data as a table</summary>
+      <div class="table-scroll" data-table></div>
+    </details>
+  )}
+</figure>
+
+<style>
+  .chart-canvas-wrap { height: var(--h); }
+  @media (max-width: 640px) {
+    .chart-canvas-wrap { height: var(--hm); }
+  }
+</style>

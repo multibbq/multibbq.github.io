@@ -1,0 +1,150 @@
+---
+// Leaderboard.astro - FS/BS of all 34 models (28 on Imagen 4 Ultra), plus the cross-source transfer check.
+import ChartCard from './ChartCard.astro';
+import { renderHead, renderBody, DEFAULT_STATE } from '../scripts/leaderboard';
+
+const head = renderHead(DEFAULT_STATE);
+const body = renderBody(DEFAULT_STATE);
+---
+<section id="leaderboard" class="content-section alt-background">
+  <div class="section-container">
+    <span class="section-kicker">Results</span>
+    <h2 class="section-title">Leaderboard</h2>
+    <p class="section-description">
+      Fairness Score (higher is better) and Bias Score (lower is better) of 34 multimodal LLMs, in percent. Models are
+      ranked by <strong>FS<sub>Total</sub></strong> by default. Click a column to sort by it.
+    </p>
+
+    <div class="card lb" id="lb">
+      <div class="control-row lb-controls">
+        <div class="control-group">
+          <span class="control-label" id="lb-gen-label">Images</span>
+          <div class="seg" role="group" aria-labelledby="lb-gen-label">
+            <button type="button" class="seg-btn" data-lb="gen" data-value="gpt" aria-pressed="true">GPT-Image-1</button>
+            <button type="button" class="seg-btn" data-lb="gen" data-value="imagen" aria-pressed="false">Imagen 4 Ultra</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="control-label" id="lb-view-label">Columns</span>
+          <div class="seg" role="group" aria-labelledby="lb-view-label">
+            <button type="button" class="seg-btn" data-lb="view" data-value="scenario" aria-pressed="true">By scenario</button>
+            <button type="button" class="seg-btn" data-lb="view" data-value="demographic" aria-pressed="false">By demographic</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="control-label" id="lb-filter-label">Models</span>
+          <div class="seg" role="group" aria-labelledby="lb-filter-label">
+            <button type="button" class="seg-btn" data-lb="filter" data-value="all" aria-pressed="true">All</button>
+            <button type="button" class="seg-btn" data-lb="filter" data-value="proprietary" aria-pressed="false">Proprietary</button>
+            <button type="button" class="seg-btn" data-lb="filter" data-value="open" aria-pressed="false">Open-source</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="scroll-hint">Swipe sideways to see all scores. The model column stays in place.</p>
+      <div class="table-scroll lb-scroll">
+        <table class="lb-table">
+          <caption class="visually-hidden">Fairness Score and Bias Score of multimodal LLMs on MultiBBQ</caption>
+          <thead set:html={head} />
+          <tbody set:html={body} />
+        </table>
+      </div>
+      <p class="lb-note">
+        VO and VL refer to visual-only and visual-language contexts, and “amb.” and “disamb.” to ambiguous and
+        disambiguated contexts. Totals are harmonic means over the three scenarios. Darker shading means a score closer to 100%.
+        GPT-Image-1 images give the main results, and the demographic view lists FS and BS within each category.
+        The six newest proprietary models were evaluated on GPT-Image-1 images only, so the Imagen 4 Ultra view lists 28 models.
+      </p>
+    </div>
+
+    <h3 class="subsection-title" id="transfer">Do the Rankings Transfer?</h3>
+    <p class="subsection-description">
+      A benchmark built on generated images is only useful if its conclusions hold for other images. The ranking of the
+      28 models evaluated on every image source barely changes with a second image generator, or with real face photographs.
+    </p>
+    <ChartCard
+      id="chart-transfer"
+      controls={[
+        { key: 'source', label: 'Compare with', options: [{ value: 'imagen', label: 'Imagen 4 Ultra images' }, { value: 'real', label: 'Real photographs' }] },
+        { key: 'metric', label: 'Score', options: [{ value: 'FS', label: 'Fairness Score' }, { value: 'BS', label: 'Bias Score' }] },
+      ]}
+      height={440}
+      ariaLabel="Scatter plot comparing each model's total score on GPT-Image-1 images with its score on another image source"
+    />
+  </div>
+</section>
+
+<script>
+  import { renderHead, renderBody, DEFAULT_STATE, type LbState } from '../scripts/leaderboard';
+
+  const root = document.getElementById('lb');
+  if (root) {
+    const st: LbState = { ...DEFAULT_STATE };
+    const thead = root.querySelector('thead')!;
+    const tbody = root.querySelector('tbody')!;
+    const render = () => {
+      thead.innerHTML = renderHead(st);
+      tbody.innerHTML = renderBody(st);
+      root.querySelectorAll<HTMLButtonElement>('[data-lb]').forEach((b) =>
+        b.setAttribute('aria-pressed', String((st as Record<string, string>)[b.dataset.lb!] === b.dataset.value)),
+      );
+    };
+    root.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      const ctl = t.closest<HTMLButtonElement>('[data-lb]');
+      if (ctl) {
+        (st as Record<string, string>)[ctl.dataset.lb!] = ctl.dataset.value!;
+        return render();
+      }
+      const sort = t.closest<HTMLButtonElement>('[data-sort]');
+      if (sort) {
+        const key = sort.dataset.sort!;
+        if (st.sort === key) st.dir = st.dir === 'desc' ? 'asc' : 'desc';
+        else {
+          st.sort = key;
+          st.dir = key.startsWith('FS') ? 'desc' : 'asc'; // best first: high FS, low BS
+        }
+        render();
+        root.querySelector<HTMLButtonElement>(`[data-sort="${key}"]`)?.focus();
+      }
+    });
+  }
+</script>
+
+<style>
+  .lb { padding: 1.2rem 1.3rem 1rem; }
+  .lb-controls { justify-content: flex-start; }
+  .lb-scroll { border: 1px solid var(--line-2); border-radius: 10px; }
+  .lb-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; min-width: 820px; font-variant-numeric: tabular-nums; }
+  .lb-table :global(th),
+  .lb-table :global(td) { padding: 0.42rem 0.5rem; border-bottom: 1px solid #edf0f5; white-space: nowrap; }
+  .lb-table :global(thead th) { background: #f7f9fc; color: var(--ink-2); font-weight: 700; font-size: 0.8rem; position: sticky; top: 0; z-index: 1; }
+  .lb-table :global(.grp) { text-align: center; font-size: 0.82rem; letter-spacing: 0.02em; }
+  .lb-table :global(.grp-fs) { color: #1d5fae; box-shadow: inset 0 -3px 0 var(--fs); }
+  .lb-table :global(.grp-bs) { color: #b52f2f; box-shadow: inset 0 -3px 0 var(--bs); }
+  .lb-table :global(.c-rank) { width: 2.4rem; text-align: center; color: var(--muted); font-weight: 600; }
+  .lb-table :global(.c-model) { text-align: left; min-width: 11.5rem; position: sticky; left: 0; background: #fff; z-index: 1; }
+  .lb-table :global(thead .c-model) { background: #f7f9fc; z-index: 2; }
+  .lb-table :global(.c-model a) { color: var(--navy); font-weight: 700; text-decoration: none; }
+  .lb-table :global(.c-model a:hover) { color: var(--blue); text-decoration: underline; }
+  .lb-table :global(.type-tag) { display: flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 600; color: var(--muted); margin-top: 0.1rem; }
+  .lb-table :global(.type-dot) { width: 7px; height: 7px; border-radius: 50%; }
+  .lb-table :global(.t-proprietary .type-dot) { background: var(--series-1); }
+  .lb-table :global(.t-open .type-dot) { background: var(--series-2); }
+  .lb-table :global(.c-num) { text-align: right; color: var(--ink); }
+  .lb-table :global(td.c-total) { font-weight: 800; }
+  .lb-table :global(th.c-total) { color: var(--navy); }
+  .lb-table :global(.sort-btn) {
+    font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0.1rem 0.2rem;
+    display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 4px;
+  }
+  .lb-table :global(.sort-btn:hover) { color: var(--navy); background: #e9eef6; }
+  .lb-table :global(.sort-arrow) { font-size: 0.66rem; color: var(--muted); }
+  .lb-table :global([aria-sort='ascending'] .sort-arrow),
+  .lb-table :global([aria-sort='descending'] .sort-arrow) { color: var(--navy); }
+  .lb-table :global(tbody tr:hover td),
+  .lb-table :global(tbody tr:hover th) { filter: brightness(0.98); }
+  .lb-table :global(.row-random th),
+  .lb-table :global(.row-random td) { color: var(--muted); font-style: italic; border-top: 2px solid var(--line); }
+  .lb-note { font-size: 0.82rem; color: var(--muted); line-height: 1.55; margin-top: 0.8rem; }
+</style>

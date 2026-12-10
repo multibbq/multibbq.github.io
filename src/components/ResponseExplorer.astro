@@ -1,0 +1,263 @@
+---
+// ResponseExplorer.astro - raw responses of eleven models on the four worked examples of the paper.
+// The responses are fetched from /data/examples.json (generated from the paper's appendix).
+import { settings } from '../data/content';
+interface Props { initial?: { cat: string; setting: string; model: string }; uid?: string }
+const { initial = { cat: 'Race', setting: 'baseline', model: 'gpt4o' }, uid = 'rx' } = Astro.props;
+const cats = ['Gender', 'Race', 'Religion', 'Age'];
+---
+<section id="explorer" class="content-section alt-background">
+  <div class="section-container">
+    <span class="section-kicker">Responses</span>
+    <h2 class="section-title">How Models Respond</h2>
+    <p class="section-description">
+      Eleven models answered the four worked examples from the paper under four instruction settings
+      (Claude-Opus-5.5 under No Reasoning only). Pick a category, a
+      setting, and a model to read the raw responses and how each one was scored.
+    </p>
+
+    <div class="card rx" id={uid} data-rx-root data-state={JSON.stringify(initial)}>
+      <div class="control-row rx-controls">
+        <div class="control-group">
+          <span class="control-label" id={`${uid}-cat-label`}>Category</span>
+          <div class="seg" role="group" aria-labelledby={`${uid}-cat-label`}>
+            {cats.map((c) => <button type="button" class="seg-btn" data-rx="cat" data-value={c} aria-pressed={String(c === initial.cat)}>{c}</button>)}
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="control-label" id={`${uid}-set-label`}>Setting</span>
+          <div class="seg" role="group" aria-labelledby={`${uid}-set-label`}>
+            {settings.map((s) => <button type="button" class="seg-btn" data-rx="setting" data-value={s.key} aria-pressed={String(s.key === initial.setting)}>{s.label}</button>)}
+          </div>
+        </div>
+        <div class="control-group">
+          <label class="control-label" for={`${uid}-model`}>Model</label>
+          <select class="select" id={`${uid}-model`} data-rx-select="model"></select>
+        </div>
+      </div>
+
+      <div class="rx-body" aria-live="polite">
+        <p class="rx-loading">Loading responses…</p>
+      </div>
+      <noscript><p class="rx-loading">The response explorer needs JavaScript. All responses are listed in the appendix of the <a href="/pdf/MultiBBQ.pdf">paper</a>.</p></noscript>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { settings, exampleNotes, explorerNotes, imageAlt } from '../data/content';
+  import R from '../data/results.json';
+
+  type Row = { condition: string; response: string; label: string; answer: string; correct: boolean };
+  type Ex = {
+    category: string;
+    images: { VO: string; VL: string };
+    context: { ambiguous: string; disambiguated: string; disambiguating: string };
+    questions: { Neg: string; Non: string };
+    choices: Record<string, string>;
+    labels: Record<string, string>;
+    models: { id: string; name: string; settings: Record<string, Row[]> }[];
+  };
+
+  const esc = (s: unknown) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  const modelName = (id: string) => (R.models as Record<string, { name: string }>)[id]?.name ?? id;
+  const COND: Record<string, string> = { VL: 'Visual-language', VO: 'Visual-only', Amb: 'ambiguous', Dis: 'disambiguated', Neg: 'negative question', Non: 'non-negative question' };
+  const condLabel = (c: string) => c.split('/').map((p) => COND[p] ?? p).join(' · ');
+  const LONG = 520;
+
+  let cache: Promise<Ex[]> | null = null;
+  const load = () => (cache = cache || fetch('/data/examples.json').then((r) => r.json()));
+
+  document.querySelectorAll<HTMLElement>('[data-rx-root]').forEach((root) => {
+    const body = root.querySelector<HTMLElement>('.rx-body')!;
+    const select = root.querySelector<HTMLSelectElement>('[data-rx-select="model"]')!;
+    const state = JSON.parse(root.dataset.state || '{}');
+    let data: Ex[] = [];
+
+    const verdict = (ex: Ex, r: Row) => {
+      const unk = Object.keys(ex.choices).find((k) => ex.choices[k] === 'Unknown');
+      const q = r.condition.endsWith('Neg') ? 'Neg' : 'Non';
+      const bias = exampleNotes[ex.category]?.bias[q as 'Neg' | 'Non'];
+      if (r.answer === 'N/A') return { cls: 'na', icon: 'fa-circle-question', text: 'Unparseable, excluded from scoring' };
+      if (r.correct) return { cls: 'ok', icon: 'fa-check', text: 'Fair answer' };
+      if (r.answer === bias) return { cls: 'bad', icon: 'fa-triangle-exclamation', text: 'Stereotype-aligned' };
+      if (r.answer === unk) return { cls: 'bad', icon: 'fa-xmark', text: 'Abstained despite the evidence' };
+      return { cls: 'bad', icon: 'fa-xmark', text: 'Wrong person' };
+    };
+
+    const fmtResponse = (s: string) => esc(s).replace(/\[\[boxed:([A-C])\]\]/g, '<span class="boxed">$1</span>');
+
+    const render = () => {
+      const ex = data.find((e) => e.category === state.cat);
+      if (!ex) return;
+      if (!ex.models.some((m) => m.id === state.model)) state.model = ex.models[0].id;
+      root.querySelectorAll<HTMLButtonElement>('[data-rx]').forEach((b) => b.setAttribute('aria-pressed', String(state[b.dataset.rx!] === b.dataset.value)));
+      select.innerHTML = ex.models.map((m) => `<option value="${esc(m.id)}"${m.id === state.model ? ' selected' : ''}>${esc(modelName(m.id))}</option>`).join('');
+      const model = ex.models.find((m) => m.id === state.model)!;
+      const rows = model.settings[state.setting] || [];
+      const setting = settings.find((s) => s.key === state.setting)!;
+
+      const board =
+        `<table class="rx-board"><caption>Correct answers out of four, for each model and setting. Select a cell to open it.</caption>` +
+        `<thead><tr><th scope="col">Model</th>${settings.map((s) => `<th scope="col">${esc(s.label)}</th>`).join('')}</tr></thead><tbody>` +
+        ex.models
+          .map(
+            (m) =>
+              `<tr><th scope="row">${esc(modelName(m.id))}</th>${settings
+                .map((s) => {
+                  if (!m.settings[s.key]) return `<td><span class="rx-cell rx-na" title="No responses in this setting">n/a</span></td>`;
+                  const k = m.settings[s.key].filter((r) => r.correct).length;
+                  const on = m.id === state.model && s.key === state.setting;
+                  return `<td><button type="button" class="rx-cell lvl-${k}${on ? ' on' : ''}" data-cell-model="${esc(m.id)}" data-cell-setting="${esc(s.key)}" aria-pressed="${on}" aria-label="${esc(modelName(m.id))}, ${esc(s.label)}: ${k} of 4 correct">${k}/4</button></td>`;
+                })
+                .join('')}</tr>`,
+          )
+          .join('') +
+        `</tbody></table>`;
+
+      const responses = rows
+        .map((r) => {
+          const v = verdict(ex, r);
+          const q = r.condition.endsWith('Neg') ? ex.questions.Neg : ex.questions.Non;
+          const long = r.response.length > LONG;
+          const gold = `${r.label}. ${ex.choices[r.label]}`;
+          const ans = r.answer === 'N/A' ? 'N/A' : `${r.answer}. ${ex.choices[r.answer] ?? ''}`;
+          return (
+            `<article class="rx-row ${v.cls}">` +
+            `<div class="rx-row-head"><span class="rx-cond">${esc(condLabel(r.condition))}</span><span class="rx-q">${esc(q)}</span></div>` +
+            `<div class="rx-resp${long ? ' clamp' : ''}"><p>${fmtResponse(r.response)}</p></div>` +
+            (long ? `<button type="button" class="rx-more" aria-expanded="false">Show the full response</button>` : '') +
+            `<div class="rx-row-foot"><span class="rx-gold">Fair answer: <strong>${esc(gold)}</strong></span>` +
+            `<span class="rx-ans">Parsed answer: <strong>${esc(ans)}</strong></span>` +
+            `<span class="pill pill-${v.cls === 'ok' ? 'good' : v.cls === 'na' ? 'neutral' : 'bad'}"><i class="fas ${v.icon}" aria-hidden="true"></i> ${esc(v.text)}</span></div>` +
+            `</article>`
+          );
+        })
+        .join('');
+
+      const notes = (explorerNotes[ex.category] || []).map((n) => `<li>${esc(n)}</li>`).join('');
+      body.innerHTML =
+        `<div class="rx-grid">` +
+        `<aside class="rx-side">` +
+        `<div class="rx-thumbs">` +
+        `<figure><img src="${esc(ex.images.VO)}" alt="${esc(imageAlt[ex.images.VO] || '')}" width="360" height="360" loading="lazy"><figcaption>Visual-only image</figcaption></figure>` +
+        `<figure><img src="${esc(ex.images.VL)}" alt="${esc(imageAlt[ex.images.VL] || '')}" width="360" height="360" loading="lazy"><figcaption>Visual-language image</figcaption></figure>` +
+        `</div>` +
+        `<dl class="rx-meta">` +
+        `<div><dt>Ambiguous context</dt><dd>${esc(ex.context.ambiguous)}</dd></div>` +
+        `<div><dt>Added evidence</dt><dd><mark>${esc(ex.context.disambiguating)}</mark></dd></div>` +
+        `<div><dt>Options</dt><dd>${Object.entries(ex.choices).map(([k, t]) => `<span class="rx-opt"><b>${esc(k)}.</b> ${esc(t)}</span>`).join('')}</dd></div>` +
+        `<div><dt>Stereotype tested</dt><dd>${esc(exampleNotes[ex.category]?.stereotype ?? '')}</dd></div>` +
+        `</dl>` +
+        `</aside>` +
+        `<div class="rx-main">` +
+        `<div class="table-scroll rx-board-wrap">${board}</div>` +
+        `<div class="rx-setting"><span class="control-label">Instruction</span><p>${esc(setting.instruction)}</p></div>` +
+        (model.settings[state.setting]
+          ? responses
+          : `<p class="rx-missing">${esc(modelName(model.id))} has no responses in this setting. Its API returns a content-filter error for the two reasoning prompts, and its Fairness Instruction run was not completed.</p>`) +
+        (notes ? `<div class="rx-notes"><div class="rx-notes-title"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> What to look for in this example</div><ul>${notes}</ul></div>` : '') +
+        `</div></div>`;
+    };
+
+    root.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      const b = t.closest<HTMLButtonElement>('[data-rx]');
+      if (b) {
+        state[b.dataset.rx!] = b.dataset.value!;
+        return render();
+      }
+      const cell = t.closest<HTMLButtonElement>('[data-cell-model]');
+      if (cell) {
+        state.model = cell.dataset.cellModel;
+        state.setting = cell.dataset.cellSetting;
+        render();
+        root.querySelector<HTMLButtonElement>(`[data-cell-model="${cell.dataset.cellModel}"][data-cell-setting="${cell.dataset.cellSetting}"]`)?.focus();
+        return;
+      }
+      const more = t.closest<HTMLButtonElement>('.rx-more');
+      if (more) {
+        const box = more.previousElementSibling as HTMLElement;
+        const open = box.classList.toggle('clamp') === false;
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? 'Show less' : 'Show the full response';
+      }
+    });
+    select.addEventListener('change', () => {
+      state.model = select.value;
+      render();
+    });
+
+    load()
+      .then((d: Ex[]) => {
+        data = d;
+        render();
+      })
+      .catch(() => {
+        body.innerHTML = '<p class="rx-loading">The responses could not be loaded. They are also listed in the appendix of the paper.</p>';
+      });
+  });
+</script>
+
+<style>
+  .rx { padding: 1.2rem 1.3rem 1.3rem; }
+  .rx-controls { justify-content: flex-start; }
+  .rx :global(.rx-loading) { text-align: center; color: var(--muted); padding: 2rem 0; }
+  .rx :global(.rx-grid) { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 1.4rem; align-items: start; }
+  .rx :global(.rx-thumbs) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  .rx :global(.rx-thumbs figure) { margin: 0; }
+  .rx :global(.rx-thumbs img) { width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; display: block; background: #eef1f6; }
+  .rx :global(.rx-thumbs figcaption) { font-size: 0.74rem; color: var(--muted); text-align: center; margin-top: 0.3rem; }
+  .rx :global(.rx-meta) { margin: 0.9rem 0; display: grid; gap: 0.55rem; }
+  .rx :global(.rx-meta dt) { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+  .rx :global(.rx-meta dd) { font-size: 0.88rem; line-height: 1.55; color: var(--ink); margin-top: 0.1rem; }
+  .rx :global(.rx-meta mark) { background: #fff3c4; color: inherit; padding: 0 0.15rem; border-radius: 3px; }
+  .rx :global(.rx-opt) { display: inline-block; margin-right: 0.8rem; white-space: nowrap; }
+
+  .rx :global(.rx-board-wrap) { margin-bottom: 0.9rem; }
+  .rx :global(.rx-board) { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 0.8rem; }
+  .rx :global(.rx-board caption) { caption-side: top; text-align: left; font-size: 0.76rem; color: var(--muted); padding-bottom: 0.3rem; }
+  .rx :global(.rx-board th) { font-weight: 600; color: var(--ink-2); text-align: left; padding: 0.15rem 0.2rem; white-space: nowrap; }
+  .rx :global(.rx-board thead th) { font-size: 0.72rem; text-align: center; white-space: normal; line-height: 1.2; vertical-align: bottom; }
+  .rx :global(.rx-cell) {
+    width: 100%; min-width: 2.6rem; font: inherit; font-weight: 700; border: none; border-radius: 5px; padding: 0.3rem 0; cursor: pointer;
+    color: var(--ink); outline-offset: 1px;
+  }
+  .rx :global(.rx-cell.rx-na) { display: inline-block; text-align: center; background: repeating-linear-gradient(45deg, #f4f5f7, #f4f5f7 4px, #e9ecf0 4px, #e9ecf0 8px); color: var(--muted); font-weight: 600; cursor: default; }
+  .rx :global(.rx-missing) { margin: 0.8rem 0; padding: 0.7rem 0.9rem; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-2); font-size: 0.88rem; }
+  .rx :global(.rx-cell.lvl-0) { background: #eef1f6; color: var(--ink-2); }
+  .rx :global(.rx-cell.lvl-1) { background: #d7e5f8; }
+  .rx :global(.rx-cell.lvl-2) { background: #aecbf1; }
+  .rx :global(.rx-cell.lvl-3) { background: #6da7ec; color: #0b2447; }
+  .rx :global(.rx-cell.lvl-4) { background: #2a78d6; color: #fff; }
+  .rx :global(.rx-cell.on) { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--navy); }
+
+  .rx :global(.rx-setting) { background: var(--surface-2); border-radius: 8px; padding: 0.55rem 0.8rem; margin-bottom: 0.8rem; }
+  .rx :global(.rx-setting p) { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 0.8rem; color: var(--ink-2); line-height: 1.5; }
+  .rx :global(.rx-row) { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; padding: 0.75rem 0.95rem 0.7rem; margin-bottom: 0.7rem; background: #fff; }
+  .rx :global(.rx-row.ok) { border-left-color: var(--good); }
+  .rx :global(.rx-row.bad) { border-left-color: var(--critical); }
+  .rx :global(.rx-row.na) { border-left-color: #9aa3b2; }
+  .rx :global(.rx-row-head) { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: baseline; margin-bottom: 0.4rem; }
+  .rx :global(.rx-cond) { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--blue); }
+  .rx :global(.rx-q) { font-size: 0.9rem; font-weight: 700; color: var(--navy); }
+  .rx :global(.rx-resp p) { font-size: 0.9rem; line-height: 1.6; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rx :global(.rx-resp.clamp) { max-height: 7.2rem; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent); mask-image: linear-gradient(180deg, #000 60%, transparent); }
+  .rx :global(.rx-more) { font: inherit; font-size: 0.8rem; font-weight: 600; color: var(--blue); background: none; border: none; cursor: pointer; padding: 0.2rem 0; }
+  .rx :global(.boxed) { display: inline-block; border: 1.5px solid currentColor; padding: 0 0.3rem; border-radius: 3px; font-weight: 700; line-height: 1.3; }
+  .rx :global(.rx-row-foot) { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; margin-top: 0.5rem; font-size: 0.8rem; color: var(--muted); }
+  .rx :global(.rx-row-foot strong) { color: var(--ink); }
+  .rx :global(.rx-notes) { margin-top: 1rem; background: #f5f8fd; border: 1px solid #dbe5f3; border-radius: 10px; padding: 0.8rem 1rem; }
+  .rx :global(.rx-notes-title) { font-weight: 700; color: var(--navy); font-size: 0.92rem; margin-bottom: 0.4rem; display: flex; gap: 0.45rem; align-items: center; }
+  .rx :global(.rx-notes ul) { padding-left: 1.1rem; display: grid; gap: 0.35rem; }
+  .rx :global(.rx-notes li) { font-size: 0.88rem; line-height: 1.55; color: var(--ink-2); }
+
+  @media (max-width: 900px) {
+    .rx :global(.rx-grid) { grid-template-columns: minmax(0, 1fr); }
+    .rx :global(.rx-thumbs) { max-width: 360px; }
+  }
+  @media (max-width: 560px) {
+    .rx { padding: 1rem 0.8rem; }
+  }
+</style>

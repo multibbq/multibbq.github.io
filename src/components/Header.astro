@@ -1,0 +1,206 @@
+---
+// src/components/Header.astro
+import { sections, moreResearch } from '../data/content';
+---
+
+<header class="site-header">
+  <div class="container">
+    <a href="#hero" class="info-badge" aria-label="MultiBBQ, back to top">
+      <img src="/logo_icon.png" alt="" class="badge-icon" width="28" height="28" />
+      <span class="badge-text"><strong>MultiBBQ</strong></span>
+    </a>
+
+    <nav class="main-nav" aria-label="Main">
+      <ul>
+        {sections.map((s) => (
+          <li class="nav-page"><a href={`#${s.id}`} data-spy={s.id}>{s.label}</a></li>
+        ))}
+        <li class="dropdown">
+          <button type="button" class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">
+            More Research
+            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="dropdown-icon" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <div class="dropdown-menu">
+            {moreResearch.map((r) => (
+              <a href={r.url} target="_blank" rel="noopener" class="dropdown-item">{r.name}</a>
+            ))}
+          </div>
+        </li>
+        <li class="nav-mll"><a href="https://www.mll.lab.northwestern.edu/" target="_blank" rel="noopener">MLL Lab</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<script>
+  // Dropdown: hover on desktop, click on touch devices.
+  const dropdown = document.querySelector<HTMLElement>('.site-header .dropdown');
+  const toggle = dropdown?.querySelector<HTMLButtonElement>('.dropdown-toggle');
+  if (dropdown && toggle) {
+    toggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      const open = dropdown.classList.toggle('open');
+      toggle.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', (e) => {
+      if (!dropdown.contains(e.target as Node)) {
+        dropdown.classList.remove('open');
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        dropdown.classList.remove('open');
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  // Scroll-spy: highlight the section currently in view.
+  const links = new Map<string, HTMLAnchorElement>();
+  document.querySelectorAll<HTMLAnchorElement>('.site-header [data-spy]').forEach((a) => links.set(a.dataset.spy!, a));
+  const targets = [...links.keys()].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
+  if ('IntersectionObserver' in window && targets.length) {
+    const visible = new Set<string>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((en) => (en.isIntersecting ? visible.add(en.target.id) : visible.delete(en.target.id)));
+        const current = targets.find((t) => visible.has(t.id));
+        links.forEach((a, id) => a.classList.toggle('active', current?.id === id));
+      },
+      { rootMargin: '-45% 0px -50% 0px' },
+    );
+    targets.forEach((t) => io.observe(t));
+  }
+</script>
+
+<style is:global>
+  .site-header {
+    background-color: rgba(255, 255, 255, 0.96);
+    backdrop-filter: saturate(1.4) blur(8px);
+    border-bottom: 1px solid #e0e4ea;
+    height: var(--header-height, 60px);
+    display: flex;
+    align-items: center;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+  }
+  .site-header .container {
+    max-width: var(--page-max-width, 1100px);
+    margin: 0 auto;
+    padding: 0 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    gap: 1rem;
+  }
+  .main-nav ul {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.1rem;
+  }
+  .main-nav li { white-space: nowrap; }
+  .main-nav a,
+  .main-nav .dropdown-toggle {
+    text-decoration: none;
+    color: #555c69;
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 500;
+    transition: color 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0.45rem 0.55rem;
+    border-radius: 6px;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+  .main-nav a:hover,
+  .main-nav .dropdown-toggle:hover { color: var(--navy); }
+  .main-nav a.active { color: var(--navy); font-weight: 700; }
+  .nav-page { position: relative; }
+  .nav-page a.active::after {
+    content: '';
+    position: absolute;
+    left: 0.55rem;
+    right: 0.55rem;
+    bottom: 0.1rem;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--blue);
+  }
+  .nav-mll { margin-left: 0.2rem; }
+
+  .dropdown { position: relative; }
+  .dropdown-icon { transition: transform 0.2s ease; }
+  .dropdown:hover .dropdown-icon { transform: rotate(180deg); }
+  .dropdown-menu {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    background-color: #ffffff;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    min-width: 200px;
+    padding: 8px 0;
+    margin-top: 8px;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s ease, visibility 0.2s ease, transform 0.2s ease;
+    transform: translateX(-50%) translateY(-10px);
+    z-index: 1000;
+  }
+  .dropdown-menu::before { content: ''; position: absolute; top: -10px; left: 0; right: 0; height: 10px; }
+  .dropdown:hover .dropdown-menu,
+  .dropdown:focus-within .dropdown-menu { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+  .dropdown-item {
+    display: block;
+    padding: 9px 18px;
+    color: #555c69 !important;
+    text-decoration: none;
+    font-size: 0.9rem !important;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .dropdown-item:hover { background-color: #f3f6fa; color: var(--navy) !important; }
+
+  .info-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px 6px 8px;
+    background-color: #ffffff;
+    border: 1px solid #ced4da;
+    border-radius: 20px;
+    gap: 8px;
+    text-decoration: none;
+    color: #1f2530;
+    font-size: 1rem;
+    transition: background-color 0.3s ease, border-color 0.3s ease;
+    flex-shrink: 0;
+  }
+  .info-badge:hover { background-color: #eef2f7; border-color: #e2e8f0; }
+  .badge-icon { height: 26px; width: 26px; }
+  .badge-text { line-height: 1; color: var(--navy); }
+
+  @media (max-width: 1020px) {
+    .nav-page { display: none; }
+  }
+  @media (max-width: 480px) {
+    .info-badge .badge-text { display: none; }
+    .info-badge { padding: 5px; }
+    .main-nav a, .main-nav .dropdown-toggle { font-size: 0.85rem; padding: 0.35rem 0.4rem; }
+    .dropdown-menu { left: auto; right: 0; transform: translateY(-10px); }
+    .dropdown:hover .dropdown-menu, .dropdown:focus-within .dropdown-menu { transform: translateY(0); }
+  }
+</style>

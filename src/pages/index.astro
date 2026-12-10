@@ -1,0 +1,27 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Hero from '../components/Hero.astro';
+import Benchmark from '../components/Benchmark.astro';
+import Metrics from '../components/Metrics.astro';
+import Leaderboard from '../components/Leaderboard.astro';
+import FailureModes from '../components/FailureModes.astro';
+import ResponseExplorer from '../components/ResponseExplorer.astro';
+import AuthorsCitation from '../components/AuthorsCitation.astro';
+import { paper } from '../data/content';
+
+const pageTitle = `${paper.name}: ${paper.title}`;
+---
+<Layout title={pageTitle}>
+  <Hero />
+  <Benchmark />
+  <Metrics />
+  <Leaderboard />
+  <FailureModes />
+  <ResponseExplorer />
+  <AuthorsCitation />
+</Layout>
+
+<script>
+  import { initCharts } from '../scripts/charts';
+  initCharts();
+</script>

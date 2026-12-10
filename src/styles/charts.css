@@ -1,0 +1,81 @@
+/* charts.css - chart cards, data-table views, and the perturbation heatmap. */
+
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.3rem 1.4rem 1.1rem;
+  margin: 0 auto;
+}
+.chart-card + .chart-card { margin-top: 1.4rem; }
+.chart-head { margin-bottom: 0.8rem; }
+.chart-title:empty, .chart-subtitle:empty { display: none; }
+.chart-head:has(.chart-title:empty):has(.chart-subtitle:empty) { display: none; }
+.chart-title { font-size: 1.1rem; font-weight: 700; color: var(--navy); line-height: 1.35; }
+.chart-subtitle { font-size: 0.92rem; color: var(--ink-2); line-height: 1.55; margin-top: 0.2rem; }
+.chart-canvas-wrap { position: relative; width: 100%; }
+.chart-canvas-wrap canvas { display: block; }
+.chart-caption { margin-top: 0.8rem; font-size: 0.9rem; color: var(--ink-2); line-height: 1.6; }
+.chart-caption strong { color: var(--navy); }
+.chart-note { margin-top: 0.5rem; font-size: 0.82rem; color: var(--muted); line-height: 1.5; }
+
+/* Data-table twin of every chart */
+.data-table { margin-top: 0.9rem; border-top: 1px solid var(--line-2); padding-top: 0.6rem; }
+.data-table > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--blue);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.data-table > summary::-webkit-details-marker { display: none; }
+.data-table > summary::before { content: '\25B8'; font-size: 0.8rem; transition: transform 0.15s ease; }
+.data-table[open] > summary::before { transform: rotate(90deg); }
+.data-table .table-scroll { margin-top: 0.6rem; max-height: 420px; overflow: auto; border: 1px solid var(--line-2); border-radius: 8px; }
+.data-table table { border-collapse: collapse; width: 100%; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.data-table th, .data-table td { padding: 0.35rem 0.6rem; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); }
+.data-table th:first-child, .data-table td:first-child { text-align: left; }
+.data-table thead th { position: sticky; top: 0; background: var(--surface-2); color: var(--ink-2); font-weight: 700; z-index: 1; }
+.data-table tbody tr:hover { background: #f8fafd; }
+
+/* Custom legend (HTML, so identity never depends on colour alone) */
+.legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin: 0.2rem 0 0.7rem; font-size: 0.84rem; color: var(--ink-2); }
+.legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
+.legend-swatch { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+.legend-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 2px #fff; }
+.legend-line { width: 20px; height: 0; border-top: 2px solid; flex-shrink: 0; }
+
+/* Heatmap (image perturbations) */
+.heatmap-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.heatmap { border-collapse: separate; border-spacing: 2px; margin: 0 auto; font-variant-numeric: tabular-nums; }
+.heatmap th { font-size: 0.74rem; font-weight: 600; color: var(--ink-2); padding: 0.2rem 0.3rem; }
+.heatmap thead th { vertical-align: bottom; height: 7.4rem; white-space: nowrap; }
+.heatmap thead th span { display: inline-block; transform: rotate(-50deg); transform-origin: left bottom; translate: 0.9rem -0.2rem; width: 1.2rem; }
+.heatmap tbody th { text-align: right; white-space: nowrap; padding-right: 0.6rem; font-size: 0.82rem; }
+.heatmap td {
+  width: 3.4rem;
+  min-width: 3.1rem;
+  height: 2.2rem;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 4px;
+  cursor: default;
+  outline: none;
+  transition: box-shadow 0.1s ease;
+}
+.heatmap td:hover, .heatmap td:focus { box-shadow: 0 0 0 2px var(--navy); }
+.heatmap-readout { min-height: 1.6rem; margin-top: 0.7rem; font-size: 0.9rem; color: var(--ink-2); text-align: center; }
+.heatmap-readout strong { color: var(--navy); }
+.scale-legend { display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin-top: 0.7rem; font-size: 0.8rem; color: var(--muted); }
+.scale-bar { width: 220px; height: 10px; border-radius: 5px; }
+
+@media (max-width: 768px) {
+  .chart-card { padding: 1rem 0.85rem 0.9rem; }
+  .chart-title { font-size: 1rem; }
+  .heatmap td { width: 2.9rem; min-width: 2.7rem; height: 2rem; font-size: 0.72rem; }
+}
